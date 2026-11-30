@@ -16,7 +16,7 @@ This package combines the current Expo mobile prototype with a first backend fou
 - Lets an administrator approve or reject pending rows.
 - Preserves source metadata and verification status.
 - Exposes API endpoints for dashboard counts, import batches, staged records and admin actions.
-- Provides a scheduler/adapter gate, but does not scrape external sites automatically until permissions and source terms have been reviewed.
+- Includes an automated, allowlisted research worker. It checks robots.txt, uses a conservative request delay, stores page titles and short attributed excerpts, discovers same-domain links, and can use Tavily for search plus OpenAI for structured factual extraction into the review queue. Source permissions are configurable in the admin dashboard.
 
 ## Local server setup (Windows / VS Code)
 
@@ -53,7 +53,7 @@ For every upload, choose its matching data type. Each upload creates a batch. Re
 
 The schema has no arbitrary year cutoff. It can store records from the earliest documented season through current seasons. This package does **not** include a complete preloaded historical archive. Historical data must be obtained from authorized datasets, licensed feeds, source-approved exports, or manually verified records and then imported.
 
-## Source permissions and automated sync
+## Automated web research and source permissions
 
 - DCI's published copyright policy expressly includes event results, score reports and recaps and says reuse requires express written permission. See https://www.dci.org/copyright_information/ . Keep `DCI_IMPORT_ENABLED=false` and `DCI_PERMISSION_CONFIRMED=false` until permission is obtained and documented.
 - BOA/Music for All publishes copyright resources and a licensing agreement for certain scoresheets. Review the relevant terms and obtain any required authorization before automated collection or republication. See https://marching.musicforall.org/copyright/ and https://marching.musicforall.org/adjudication/ .
