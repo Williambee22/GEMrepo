@@ -1,111 +1,77 @@
-# GEM Free Local Research Agent (Windows)
+# GEM — General Effect Media
 
-This package replaces the paid Tavily + OpenAI API dependency with locally run, free/open-source tools:
+This package combines the current Expo mobile prototype with a first backend foundation for the GEM historical data archive.
 
-- SearXNG in Docker Desktop for metasearch (no paid search API key)
-- Ollama running a local Qwen model for extraction (no per-request AI API charge)
-- Python requests + BeautifulSoup for respectful public-page crawling
-- Your existing Railway GEM API + PostgreSQL for staging candidates
+## Project layout
 
-There are no OpenAI or Tavily keys in this package. Local compute uses your PC, internet connection, electricity, disk and RAM. Railway hosting charges, if any, are unchanged.
+- `mobile/` — current Expo app prototype (SDK 58 configuration).
+- `server/` — Node.js + Express + PostgreSQL data service and admin import dashboard.
 
-## A. Install the free local tools
+## What the data platform does now
 
-1. Install Docker Desktop for Windows: https://www.docker.com/products/docker-desktop/
-2. Install Ollama for Windows: https://ollama.com/download
-3. Open PowerShell in this folder and start SearXNG:
+- Creates relational tables for DCI/BOA organizations, people, productions, staff appointments, individual production credits, repertoire, competitions, results, source records, import batches and reviewable staged records.
+- Accepts CSV and JSON imports into a staging queue.
+- Validates required fields and basic season/score formats.
+- Flags exact normalized-key duplicates for review rather than silently merging people.
+- Lets an administrator approve or reject pending rows.
+- Preserves source metadata and verification status.
+- Exposes API endpoints for dashboard counts, import batches, staged records and admin actions.
+- Includes an automated, allowlisted research worker. It checks robots.txt, uses a conservative request delay, stores page titles and short attributed excerpts, discovers same-domain links, and can use Tavily for search plus OpenAI for structured factual extraction into the review queue. Source permissions are configurable in the admin dashboard.
 
-   ```powershell
-   docker compose up -d
-   ```
+## Local server setup (Windows / VS Code)
 
-4. Test SearXNG in your browser: http://127.0.0.1:8080
-5. In PowerShell, download the local extraction model:
+1. Install Node.js 20+ and PostgreSQL.
+2. Open a terminal in `server/`.
+3. Copy `.env.example` to `.env`.
+4. Create a PostgreSQL database named `gem`.
+5. Set `DATABASE_URL` and a long random `ADMIN_API_KEY` in `.env`.
+6. Run:
 
-   ```powershell
-   ollama pull qwen2.5:7b-instruct
-   ```
+```bash
+npm install
+npm start
+```
 
-   This downloads several GB and uses your PC's RAM/CPU while extracting. It does not use a paid API.
+7. Open `http://localhost:3000`.
+8. Paste the `ADMIN_API_KEY` into the dashboard to connect.
 
-## B. Configure GEM
+The first start creates the database schema. Do not expose the admin dashboard publicly without HTTPS, a strong key, and preferably proper user authentication/role controls. The API key is a development-stage admin gate, not the final production authentication system.
 
-1. Open `agent` in PowerShell.
-2. Create a Python virtual environment and install the two free packages:
+## Import order
 
-   ```powershell
-   py -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   ```
+Use the CSV templates in `server/templates/`:
 
-3. Copy `.env.example` to `.env` and fill in:
-   - `GEM_API_URL`: your Railway public server URL
-   - `GEM_ADMIN_API_KEY`: the same private admin key configured in Railway
-4. Do not share or commit `.env` or your admin key.
-5. Load environment variables in PowerShell for this session (replace the values):
+1. `organizations.csv` and `people.csv`
+2. `productions.csv` and `competitions.csv`
+3. `appointments.csv`
+4. `production_credits.csv` and `repertoire.csv`
+5. `results.csv`
 
-   ```powershell
-   $env:GEM_API_URL="https://YOUR-GEM-SERVER.up.railway.app"
-   $env:GEM_ADMIN_API_KEY="YOUR_ADMIN_KEY"
-   $env:SEARXNG_URL="http://127.0.0.1:8080"
-   $env:OLLAMA_URL="http://127.0.0.1:11434"
-   $env:OLLAMA_MODEL="qwen2.5:7b-instruct"
-   $env:GEM_MAX_SEARCHES="3"
-   $env:GEM_MAX_PAGES="5"
-   ```
+For every upload, choose its matching data type. Each upload creates a batch. Review pending rows before approving them. Productions must exist before production credits/repertoire; competitions must exist before results. Staff identity matching is deliberately conservative: people with identical normalized names are not automatically treated as the same real-world person beyond a normalized-name match; review identity before consolidating any person records.
 
-6. Run a small test:
+## Historical scope
 
-   ```powershell
-   python .\gem_research.py
-   ```
+The schema has no arbitrary year cutoff. It can store records from the earliest documented season through current seasons. This package does **not** include a complete preloaded historical archive. Historical data must be obtained from authorized datasets, licensed feeds, source-approved exports, or manually verified records and then imported.
 
-7. If successful, increase `GEM_MAX_SEARCHES` and `GEM_MAX_PAGES` in `.env` or your PowerShell variables for larger runs. Start small; large runs can take hours and consume local resources.
+## Automated web research and source permissions
 
-## C. Review the results
+- DCI's published copyright policy expressly includes event results, score reports and recaps and says reuse requires express written permission. See https://www.dci.org/copyright_information/ . Keep `DCI_IMPORT_ENABLED=false` and `DCI_PERMISSION_CONFIRMED=false` until permission is obtained and documented.
+- BOA/Music for All publishes copyright resources and a licensing agreement for certain scoresheets. Review the relevant terms and obtain any required authorization before automated collection or republication. See https://marching.musicforall.org/copyright/ and https://marching.musicforall.org/adjudication/ .
+- The app can store factual credits entered from authorized sources, but music, photos, logos, show art, program scans and other protected creative material need separate rights review.
+- No scraper, anti-bot bypass, or external polling is enabled in this version. `scheduler.js` is a safe adapter scaffold. A real connector should only be added after source-specific permission, rate limits, attribution, and allowed fields are documented.
 
-Open your Railway GEM Data Manager, connect with the admin key, and inspect the Review Queue. Candidates are staged for review, not published automatically. Each extracted candidate carries `source_url`, `evidence_quote`, `confidence` and activity metadata. A source is registered as `review_required` so an administrator can check its terms before enabling future crawling or publication.
+## Current limitations
 
-## Important limitations
+- The importer currently stages all eight record types and promotes them to the relational database after admin approval.
+- Duplicate detection is an exact normalized-key flag, not AI/entity resolution. Similar names are not automatically merged.
+- The API key is a temporary admin gate. Production needs proper account login, role-based authorization, audit logging and secret rotation.
+- The Expo app is not yet connected to these APIs. The next integration step is to add a backend base URL and read-only endpoints for organization, show, person and result profiles, then implement account authentication.
+- No complete historical dataset or automatic source adapters are bundled. The dashboard is the foundation for loading authorized historical exports and verifying them.
 
-- SearXNG is self-hosted, but it relays queries to configured upstream search engines. Search results may be rate-limited, incomplete or unavailable; no search provider guarantees exhaustive coverage.
-- The local model is a conservative extractor, not a source of truth. It can miss information or misread page layouts. Verify every career credit, season, score and placement against the cited page.
-- This first local agent extracts text from public HTML pages. It does not bypass logins, paywalls, CAPTCHAs or access controls; it skips pages blocked by robots.txt, non-HTML files, unsafe redirects and private-network URLs.
-- It does not yet OCR scanned programs or parse every competition PDF. PDF/OCR adapters can be added later for sources that permit this use.
-- Keep the official DCI results source disabled until you have documented permission for the intended collection and reuse. Publicly viewable does not automatically mean freely reusable.
-- The agent runs only while your PC, Docker, Ollama and script are running. It does not create a paid always-on cloud worker.
-- The agent's source registration uses the current GEM `/api/admin/sources` and `/api/admin/import` endpoints. Existing domain records may be reused by keeping source URLs stable.
+## Checks
 
-## Free software references
+```bash
+npm run check
+```
 
-- SearXNG Docker install: https://docs.searxng.org/admin/installation-docker
-- SearXNG search API: https://docs.searxng.org/dev/search_api.html
-- Ollama: https://ollama.com/
-
-
-## Wikipedia + DCI source integrations
-
-### Wikipedia (enabled by default)
-The agent now uses the free English Wikipedia MediaWiki Action API directly:
-- Searches DCI and BOA organization and marching-arts articles.
-- Retrieves plain-text extracts.
-- Runs extracts through the local Ollama model.
-- Stages factual candidates with article URLs and Wikipedia attribution.
-- Keeps candidates in the GEM review queue; it does not auto-publish.
-
-Wikipedia text is CC BY-SA. Provide attribution, link to the article and license, and comply with share-alike requirements for adapted text. Prefer concise factual fields and short evidence excerpts rather than copying article prose.
-
-### DCI official scores (permission-gated)
-A dedicated adapter can discover official DCI event score pages and parse result tables containing place, corps and score.
-
-**Disabled by default.** DCI's copyright policy says event results, score reports and recaps may not be used without express written permission. Do not set `GEM_DCI_PERMISSION_CONFIRMED=true` unless you have written permission covering GEM's collection and intended reuse. The adapter does not bypass logins, CAPTCHAs, robots.txt or access restrictions.
-
-When permission is documented, set:
-`GEM_DCI_PERMISSION_CONFIRMED=true`
-
-The independent DCI Archive and public corps websites can still be researched subject to their own terms and robots rules.
-
-### Run
-No paid API keys are required. Use the updated `agent/gem_research.py` and `.env.example`, then run:
-`python .\gem_research.py`
+This checks JavaScript syntax only. Database migrations and end-to-end imports still need to be tested against a running PostgreSQL instance.
