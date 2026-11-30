@@ -1,6 +1,6 @@
 use_default_settings: true
 server:
-  secret_key: "crownsucks12"
+  secret_key: "replace-this-local-development-secret-before-running"
   limiter: false
   public_instance: false
 search:
